@@ -13,6 +13,10 @@ npm run dev
 
 Open [http://localhost:3000] in your browser. The first time the app loads, it automatically seeds the SQLite database from `seed.json` if the tables are empty. Any new requests or assignments you make will stay saved even after restarting the server.
 
+## Screenshot
+
+![Ops Queue UI](./docs/Screenshot.png)
+
 ### Running Tests & Lint
 
 ```bash
