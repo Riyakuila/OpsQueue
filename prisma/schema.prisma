@@ -1,0 +1,31 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Agent {
+  id       String    @id
+  name     String
+  skills   String    
+  capacity Int
+  requests Request[]
+}
+
+model Request {
+  id               String   @id
+  title            String
+  priority         Int
+  createdAt        DateTime
+  skill            String
+  effortPoints     Int
+  assignedAgentId  String?
+  assignedAgent    Agent?   @relation(fields: [assignedAgentId], references: [id])
+  unassignedReason String?  
+}

@@ -1,69 +1,195 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useState } from "react";
+import AgentBar, { type Agent } from "@/components/AgentBar";
+import RequestForm from "@/components/RequestForm";
+import QueueTable, { type QueueRequest } from "@/components/QueueTable";
+
+export default function HomePage() {
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [requests, setRequests] = useState<QueueRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const [assigning, setAssigning] = useState(false);
+  const [assignMessage, setAssignMessage] = useState("");
+  const [assignError, setAssignError] = useState("");
+
+  async function refreshQueue() {
+    try {
+      const res = await fetch("/api/queue", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load queue.");
+      const data = await res.json();
+      setLoadError("");
+      setAgents(data.agents);
+      setRequests(data.requests);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "Could not load queue."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const res = await fetch("/api/queue", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed to load queue.");
+        const data = await res.json();
+        if (!cancelled) {
+          setLoadError("");
+          setAgents(data.agents);
+          setRequests(data.requests);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(
+            err instanceof Error ? err.message : "Could not load queue."
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleRunAssignment() {
+    setAssigning(true);
+    setAssignMessage("");
+    setAssignError("");
+
+    try {
+      const res = await fetch("/api/assign", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setAssignError(data.error || "Assignment failed.");
+        return;
+      }
+
+      const unassigned = data.unassignedIds as string[];
+      const suffix =
+        unassigned.length > 0
+          ? `${unassigned.length} unassigned (${unassigned.join(", ")}).`
+          : "All requests assigned.";
+
+      setAssignMessage(`Assigned ${data.assignedCount} request(s). ${suffix}`);
+      await refreshQueue();
+    } catch {
+      setAssignError("Network error while running assignment.");
+    } finally {
+      setAssigning(false);
+    }
+  }
+
+  const visibleRequests = requests.filter((req) => {
+    if (priorityFilter !== "all" && req.priority !== Number(priorityFilter)) {
+      return false;
+    }
+    if (statusFilter === "assigned" && !req.assignedAgentId) {
+      return false;
+    }
+    if (statusFilter === "unassigned" && req.assignedAgentId) {
+      return false;
+    }
+    return true;
+  });
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="min-h-screen bg-white text-black">
+      <div className="mx-auto max-w-4xl px-4 py-6 space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold">Ops Queue</h1>
+            <p className="text-sm text-gray-600">
+              Request triage and deterministic assignment
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleRunAssignment}
+            disabled={assigning || loading}
+            className="border border-black bg-black px-3 py-1.5 text-sm text-white disabled:opacity-50"
+          >
+            {assigning ? "Running..." : "Run assignment"}
+          </button>
+        </header>
+
+        {assignMessage && (
+          <p className="border border-gray-400 p-2 text-sm">
+            {assignMessage}
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        )}
+        {assignError && <p className="text-sm text-red-700">{assignError}</p>}
+        {loadError && <p className="text-sm text-red-700">{loadError}</p>}
+
+        <hr className="border-gray-300" />
+
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold">Agents</h2>
+          <AgentBar agents={agents} />
+        </section>
+
+        <hr className="border-gray-300" />
+
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold">Add Request</h2>
+          <RequestForm onCreated={refreshQueue} />
+        </section>
+
+        <hr className="border-gray-300" />
+
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">
+              Requests ({visibleRequests.length})
+            </h2>
+
+            <div className="flex gap-2 text-sm">
+              <select
+                aria-label="Filter by priority"
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                className="border border-gray-400 bg-white px-2 py-1"
+              >
+                <option value="all">All priorities</option>
+                <option value="1">P1 (High)</option>
+                <option value="2">P2 (Medium)</option>
+                <option value="3">P3 (Low)</option>
+              </select>
+
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="border border-gray-400 bg-white px-2 py-1"
+              >
+                <option value="all">All statuses</option>
+                <option value="assigned">Assigned</option>
+                <option value="unassigned">Unassigned</option>
+              </select>
+            </div>
+          </div>
+
+          {loading ? (
+            <p className="text-sm text-gray-600">Loading...</p>
+          ) : (
+            <QueueTable requests={visibleRequests} agents={agents} />
+          )}
+        </section>
+      </div>
+    </main>
   );
 }
